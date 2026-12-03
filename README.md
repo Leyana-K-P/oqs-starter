@@ -4,9 +4,7 @@ Building an Open Quantum Systems Python Repository
 
 PH5212/PH6212 Open Quantum Systems 
 
-· Group 1 (Leyana) · Module: `oqs/states.py`
-
-Contributors: Leyana K P, Pragun Nepal, Adaith A, Pranav Guptta V, Niranjan C A, M venkadesan.
+· Group 1 · Module: `oqs/states.py`
 
 ## Folder layout
 
@@ -103,6 +101,19 @@ A product state such as ρ_A ⊗ ρ_B always has a positive partial transpose, a
 - `entropy()` ignores eigenvalues ≤ 10⁻¹² so that 0 log 0 = 0 and round-off cannot produce log of a negative number.
 - `partial_trace` and `partial_transpose` use explicit loops so the index contraction is easy to read. This is fine for a few qubits but slow for large systems, where `np.einsum` would be faster.
 - For dimensions above 2×3, a positive partial transpose does not prove separability, because bound entangled states exist.
+
+## Contributors
+
+Group 2 members:
+
+- Leyana K P
+- Pragun Nepal
+- Adaith A
+- Pranav Guptta V
+- Niranjan C A
+- M venkadesan
+
+All members worked together on this module and contributed equally.
 
 
 # oqs-starter: Group 2 — Quantum channels, Kraus operators and Choi matrices
