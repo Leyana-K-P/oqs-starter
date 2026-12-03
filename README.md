@@ -85,7 +85,7 @@ Constants: `ket0`, `ket1`, `ket_plus`, `ket_minus`, `I2`, `sx`, `sy`, `sz`, `sm`
 The full two-qubit state stays pure, so only the reduced state shows the entanglement.
 θ = 0 is the product state |00⟩, and θ = π/4 is the Bell state |Φ⁺⟩.
 
-![purity and entropy](figures/g1_purity_entropy.png)
+![purity and entropy](figures/Group-1/g1_purity_entropy.png)
 
 **Partial transpose.** ρ^{T_B} has eigenvalues {cos²θ, sin²θ, ±sin θ cos θ}.
 Transposing B moves the coherence |00⟩⟨11| into the {|01⟩, |10⟩} block, which becomes sinθcosθ σₓ with eigenvalues ±sinθcosθ.
@@ -95,7 +95,7 @@ Transposition is positive but not completely positive. Every separable state the
 For 2×2 and 2×3 systems the converse also holds: a positive partial transpose means the state is separable.
 A product state such as ρ_A ⊗ ρ_B always has a positive partial transpose, and the tests check this.
 
-![partial transpose](figures/g1_partial_transpose.png)
+![partial transpose](figures/Group-1/g1_partial_transpose.png)
 
 ## Numerical accuracy and limitations
 
