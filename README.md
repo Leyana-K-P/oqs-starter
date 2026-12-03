@@ -244,6 +244,289 @@ Group 2 members:
 
 All members worked together on this module and contributed equally.
 
+# oqs-starter: Group 3 — Vectorization and numerical Lindblad evolution
+
+PH5212/PH6212 Open Quantum Systems, collaborative Python assignment.
+
+
+Module: `oqs/lindblad.py`
+
+This builds the GKLS Liouvillian as a matrix and solves the master equation
+
+    dρ/dt = −i[H, ρ] + Σ_k γ_k ( L_k ρ L_k† − ½{L_k† L_k, ρ} )
+
+with a fixed-step fourth-order Runge–Kutta (RK4) integrator. It is tested on pure dephasing
+and spontaneous emission. Only numpy and matplotlib are used (no QuTiP, Qiskit or scipy).
+
+## How to run
+
+All commands are run from the repository root (the folder containing `oqs/`):
+
+```bash
+python -m pip install -r requirements.txt     # install numpy and matplotlib
+python -m unittest tests.test_g3 -v           # Group 3's automated tests (6 tests)
+python examples/example_g3.py                 # demonstrations, step size and positivity studies, figures
+```
+
+Figures are written to `figures/Group-3/`. No absolute paths are used anywhere.
+
+## Files
+
+| file | contents |
+|---|---|
+| `oqs/lindblad.py` | `vec`, `unvec`, `liouvillian`, `gkls_rhs`, `rk4`, `evolve` |
+| `examples/example_g3.py` | 1. vec(AXB) identity, 2. Liouvillian vs direct GKLS, 3. pure dephasing, 4. spontaneous emission, 5. time step study, 6. positivity study |
+| `tests/test_g3.py` | 6 `unittest` tests: the vec(AXB) identity, and the validation checks (Liouvillian vs direct GKLS, trace and Hermiticity, exact solutions, time step, positivity) |
+| `figures/Group-3/` | `g3_dephasing.png`, `g3_emission.png`, `g3_timestep.png`, `g3_positivity.png` |
+
+## Conventions
+
+- Operators and states are `numpy.ndarray` with `dtype=complex`, and `@` is matrix multiplication.
+- ħ = 1, so H and all rates γ_k are in units of 1/time. In the examples κ = Γ = 1, so time is in units of 1/κ or 1/Γ.
+- The qubit basis is (|0⟩, |1⟩), with σ− = |0⟩⟨1| and σz = diag(1, −1).
+- Column stacking: `vec(X)` gives the same result as `X.reshape(-1, order="F")`, and `unvec` gives the same as `v.reshape((d, d), order="F")` (they are written with loops, but the output is identical). So vec(AXB) = (Bᵀ ⊗ A) vec(X).
+- The Liouvillian is
+
+      L = −i(I ⊗ H − Hᵀ ⊗ I) + Σ_k γ_k [ L_k* ⊗ L_k − ½( I ⊗ L_k†L_k + (L_k†L_k)ᵀ ⊗ I ) ]
+
+## Results
+
+**Task 1: vec identity.** vec(AXB) = (Bᵀ ⊗ A) vec(X) holds for random complex 2×2 and 3×3
+matrices with fixed seeds. The largest difference is ~4×10⁻¹⁵ (`example_g3.py`, section 1).
+
+**Liouvillian vs direct GKLS evaluation.** `unvec(L @ vec(rho))` agrees with the master equation
+evaluated directly with matrix products. For a random 3×3 case with three random complex jump
+operators the difference is ~10⁻¹⁵ (`example_g3.py`, section 2). For the dephasing and emission
+models it is checked on a random test density matrix in `test_superop_vs_direct`.
+
+**Pure dephasing** (H = 0, L = σz, γ = κ/2, start |+⟩⟨+|): the coherence follows ½e^(−κt) to within
+1.6×10⁻¹¹ at κdt = 0.01. The populations stay at ½. The smallest eigenvalue rises from 0 to ½ as the
+state becomes maximally mixed (`figures/Group-3/g3_dephasing.png`).
+
+**Spontaneous emission** (H = 0, L = σ−, γ = Γ, start |1⟩⟨1|): ρ11 = e^(−Γt) and ρ00 = 1 − e^(−Γt) are
+reproduced to within 3.1×10⁻¹¹ at Γdt = 0.01 (`figures/Group-3/g3_emission.png`).
+
+**Trace and Hermiticity** stay at machine precision for the whole run: max |Tr ρ − 1| ≈ 10⁻¹⁶, and
+max |ρ − ρ†| = 0 (`example_g3.py` sections 3–4; checked at every time step in `test_trace_and_hermiticity`).
+
+## Physics discussion
+
+- **Pure dephasing.** σz ρ σz flips the sign of the off-diagonal elements and leaves the diagonal alone, so
+  dρ01/dt = γ(−ρ01 − ρ01) = −2γ ρ01. With γ = κ/2 the coherence decays as e^(−κt). The populations do
+  not change. The state tends to I/2: phase information is lost but no energy is exchanged.
+- **Spontaneous emission.** The jump term moves population from |1⟩ to |0⟩: dρ11/dt = −Γρ11 and
+  dρ00/dt = +Γρ11. The coherences decay at Γ/2 (T2 = 2T1 for pure radiative decay). The ground state
+  |0⟩⟨0| is the steady state. In the emission figure the smallest eigenvalue goes 0 → ½ → 0: the state
+  starts pure (|1⟩), is maximally mixed at Γt = ln 2, and ends pure again (|0⟩).
+- Both are Markovian (GKLS semigroup) dynamics, so the decay is monotonic with no revivals. This is
+  different from the finite environment of Group 4.
+
+## Numerical accuracy and limitations
+
+**Step size.** Worst error over 0 ≤ t ≤ 10 (`example_g3.py` section 5, `figures/Group-3/g3_timestep.png`):
+
+| dt | dephasing | emission | observed order |
+|---|---|---|---|
+| 0.5 | 1.5e-4 | 2.9e-4 | |
+| 0.1 | 1.7e-7 | 3.3e-7 | 4.14 |
+| 0.05 | 1.0e-8 | 2.0e-8 | 4.06 |
+| 0.025 | 6.1e-10 | 1.2e-9 | 4.03 |
+| 0.01 | 1.6e-11 | 3.1e-11 | 4.01 |
+
+The error scales as dt⁴, as expected for RK4. dt = 0.025 is enough for errors below 10⁻⁸. We use
+dt = 0.01 (in units of 1/rate), which gives errors around 3×10⁻¹¹.
+
+**Positivity** (`example_g3.py` section 6, `figures/Group-3/g3_positivity.png`). RK4 does not
+guarantee positivity. Each step multiplies an eigenmode of L (eigenvalue λ) by
+R(z) = 1 + z + z²/2 + z³/6 + z⁴/24, with z = λ dt.
+
+| | positivity lost at dt ≥ | RK4 unstable at dt ≥ |
+|---|---|---|
+| dephasing | 2.79 | 2.79 |
+| emission | 2.79 | 2.79 |
+
+- The eigenvalues of L are real here (0, −½, −1 in units of the rate), and R(z) > 0 for real
+  negative z. So the decaying parts only shrink by a positive factor, and nothing changes sign until
+  |R| > 1 at dt ≈ 2.785. Past that point they grow:
+  - emission: ρ11 grows past 1, so ρ00 = 1 − ρ11 < 0
+  - dephasing: |ρ01| grows past ½, so the eigenvalue ½ − |ρ01| < 0
+- The trace stays exactly 1 (~10⁻¹⁶) even when the smallest eigenvalue is −23. RK4 conserves the
+  trace for any dt, so a trace check cannot detect a bad step size. The eigenvalues must be checked.
+- At dt = 2 the state is still positive but very inaccurate: one step gives R(−2) = 0.33 instead of
+  e^(−2) = 0.14.
+- At dt = 0.01 there are no violations.
+- Negative eigenvalues are reported and never clipped. If one appears, the fix is a smaller dt.
+
+**Limitations**
+- Fixed-step RK4: no error control, and positivity is not guaranteed for large steps.
+- L is a dense d² × d² matrix, so each step costs O(d⁴). That is fine for qubits and small systems, but not for large ones.
+- `vec` prints a warning for non-square matrices (they are still vectorized correctly).
+- Both required test cases have H = 0 and real jump operators, so the tests don't exercise the
+  Hamiltonian part of L, and they can't tell L* ⊗ L from L ⊗ L*. Section 2 of `example_g3.py`
+  (random Hermitian H and random complex jump operators) covers this: it
+  agrees with the direct formula to ~10⁻¹⁵.
+
+## Contributors (Group 3)
+
+| member | contribution |
+|---|---|
+| Arjun | `vec`, `unvec`, `liouvillian`, the vec(AXB) identity check, the direct-GKLS checker (`gkls_rhs`) |
+| Gayatri | `rk4`, `evolve` |
+| Harshita | pure dephasing (`example_g3.py` section 3) |
+| Aysha | spontaneous emission (`example_g3.py` section 4) |
+| Samarth | validation: superoperator check, trace/Hermiticity, time step study, positivity study (tests and `example_g3.py` sections 5–6) |
+| Praveen | compiled the code into the final package, README |
+
+
+# oqs-starter: Group 4 — Microscopic system–environment model and reduced dynamics
+
+PH5212/PH6212 Open Quantum Systems, collaborative Python assignment.
+Module: `oqs/dilation.py`.
+
+A qubit system S is coupled to a qubit environment E through H_SE = g σz ⊗ σz, with ρ_S(0) = ρ_E = |+⟩⟨+|.
+The reduced dynamics of S is obtained in two independent ways, which agree to machine precision:
+
+- **(a) Joint unitary + partial trace:** ρ_S(t) = Tr_E[ U(t) (ρ_S(0) ⊗ ρ_E) U(t)† ], with U(t) = e^(−iHt) from the spectral decomposition.
+- **(b) Kraus operators:** K_j(t) = ⟨j|_E U(t) |+⟩_E, giving ρ_S(t) = Σ_j K_j ρ_S(0) K_j†.
+
+Only `numpy` and `matplotlib` are used (no QuTiP, Qiskit or scipy).
+
+## Folder layout
+
+```
+oqs-starter/
+├── oqs/
+│   └── dilation.py          # Group 4 module
+├── examples/
+│   └── example_g4.py        # demonstration with command-line parameters, saves 3 figures
+├── tests/
+│   └── test_g4.py           # 8 validation tests
+└── figures/Group-4/
+    ├── g4_default_coherence.png
+    ├── g4_default_vs_gkls.png
+    └── g4_default_errors.png
+```
+
+## Setup
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+## Run
+
+From the repository root (the folder containing `oqs/`):
+
+```bash
+python -m unittest tests.test_g4 -v      # Group 4's 8 automated tests
+python examples/example_g4.py            # default parameter set; prints accuracy, saves 3 figures
+python examples/example_g4.py --help     # all parameters
+```
+
+Figures are written to `figures/Group-4/g4_<tag>_*.png`. No absolute paths are used.
+
+## Using the module (for other groups)
+
+**Functions used from other groups.**
+
+- Group 1 (`oqs/states.py`): `partial_trace(rho, dims, keep)`, used for route (a), with `keep=0` to keep the system.
+- Group 2 (`oqs/channels.py`): `apply_kraus(rho, Ks)`, used to apply our Kraus operators in route (b).
+- Group 3 (`oqs/lindblad.py`): `evolve(H, jumps, rates, rho0, times)`, used for the GKLS comparison in `example_g4.py`.
+
+**Conventions.**
+
+- ħ = 1. g and κ are in units of 1/time. With g = 1, time is in units of 1/g.
+- Arrays have `dtype=complex`. The qubit basis is (|0⟩, |1⟩), and σz = diag(1, −1).
+- Composite systems are ordered **system first**: operators on S ⊗ E are `np.kron(A_S, B_E)`, and the joint basis state |s⟩|e⟩ has index `s*dE + e`.
+
+**Public functions (`oqs/dilation.py`).**
+
+| Function | Input | Output |
+|---|---|---|
+| `unitary_from_hermitian(H, t)` | Hermitian matrix `(d,d)`, time (float) | Unitary `(d,d)`: V diag(e^(−iE_n t)) V† |
+| `reduced_evolution(rhoS, rhoE, H, t)` | Density matrices `(dS,dS)` and `(dE,dE)`, joint H `(dS·dE, dS·dE)`, time | Reduced density matrix `(dS,dS)` |
+| `kraus_from_unitary(U, env_ket, dS, dE)` | Joint unitary, pure environment ket `(dE,)`, dimensions | List of `dE` Kraus matrices, each `(dS,dS)` |
+| `interaction_hamiltonian(g)` | Coupling (float) | g σz ⊗ σz, shape `(4,4)` |
+
+Minimal working examples:
+
+```python
+import numpy as np
+from oqs.dilation import *
+
+plus = np.array([1, 1], dtype=complex) / np.sqrt(2)
+rho = np.outer(plus, plus.conj())
+H = interaction_hamiltonian(1.0)
+
+print(reduced_evolution(rho, rho, H, t=0.3)[0, 1], 0.5 * np.cos(0.6))   # equal
+
+Ks = kraus_from_unitary(unitary_from_hermitian(H, 0.3), plus, 2, 2)
+print(sum(K.conj().T @ K for K in Ks))                                   # identity
+```
+
+## Parameter sets for the individual demonstrations
+
+| # | Command | What it shows |
+|---|---|---|
+| 1 | `python examples/example_g4.py --tag set1` | Baseline: ρ01 = ½cos 2gt, revival at t = π/2g |
+| 2 | `python examples/example_g4.py --g 0.5 --tmax 12 --tag set2` | Revival time scales as 1/g (now t = π) |
+| 3 | `python examples/example_g4.py --g 2 --tmax 3 --kappa 2 --tag set3` | Strong coupling, fast oscillation; GKLS comparison at κ = 2 |
+| 4 | `python examples/example_g4.py --env-theta 0.6 --tag set4` | Environment not in \|+⟩: the coherence never reaches zero, and Im ρ01 ≠ 0 |
+| 5 | `python examples/example_g4.py --env-theta 0 --theta 1.0 --phi 0.5 --tag set5` | Environment in \|0⟩ (eigenstate of σz): pure phase rotation, \|ρ01\| constant |
+| 6 | `python examples/example_g4.py --theta 1.0 --phi 0.7 --tmax 10 --tag set6` | General system state: populations stay fixed and only the coherences evolve |
+
+## Physics
+
+**Unitary.** H_SE is diagonal in the basis |00⟩, |01⟩, |10⟩, |11⟩, with eigenvalue +g on {|00⟩, |11⟩} and −g on {|01⟩, |10⟩}. With projectors P± onto these two subspaces, H_SE = g(P₊ − P₋), so U(t) = e^(−igt)P₊ + e^(igt)P₋ = diag(e^(−igt), e^(igt), e^(igt), e^(−igt)).
+
+**Partial trace.** Define the environment states |E₀(t)⟩ = (e^(−igt)|0⟩ + e^(igt)|1⟩)/√2 and |E₁(t)⟩ = (e^(igt)|0⟩ + e^(−igt)|1⟩)/√2. The joint state is then |ψ(t)⟩ = (|0⟩|E₀⟩ + |1⟩|E₁⟩)/√2. Tracing out E gives
+
+    ρ_S(t) = ½ [[1, ⟨E₁|E₀⟩], [⟨E₀|E₁⟩, 1]],   ⟨E₁|E₀⟩ = cos 2gt,
+
+so ρ01(t) = ρ01(0) cos 2gt. The populations never change, because H_SE commutes with σz ⊗ I: this is pure dephasing.
+
+**Kraus operators.**
+
+- K₀ = ⟨0|U|+⟩ = diag(e^(−igt), e^(igt))/√2 = e^(−igtσz)/√2
+- K₁ = ⟨1|U|+⟩ = diag(e^(igt), e^(−igt))/√2 = e^(+igtσz)/√2
+
+They satisfy Σ_j K_j†K_j = I. Applying them reproduces the same ρ_S(t). The channel is an equal mixture of rotations by ±2gt about z.
+
+**Coherence and revivals.**
+
+- |ρ01(t)| = ½|cos 2gt| first vanishes at t = π/4g. There ρ_S = I/2 is maximally mixed, while the joint S+E state is still pure: the system is mixed only because it is entangled with E, and |E₀⟩ and |E₁⟩ are then orthogonal (perfectly distinguishable).
+- At t = π/2g, |ρ01| returns to ½ with the sign of the **off-diagonal** elements flipped, so ρ_S = |−⟩⟨−| is pure again.
+- At t = π/g the initial state returns exactly.
+
+The environment is a single, finite-dimensional qubit, not an infinite reservoir. The which-state information that leaks into E is stored coherently and flows back: the loss of coherence is a reversible build-up of system–environment correlations, not irreversible decay.
+
+**Comparison with GKLS dephasing (Group 3).** The Markovian model dρ/dt = (κ/2)(σzρσz − ρ) (L = σz, γ = κ/2) gives ρ01(t) = ρ01(0)e^(−κt), with populations again unchanged. Its dynamics form a semigroup, Φ_{t+s} = Φ_t Φ_s, so the coherence factor must satisfy f(t+s) = f(t)f(s), which forces exponential decay. For the finite environment f(t) = cos 2gt, and cos 2g(t+s) ≠ cos 2gt · cos 2gs. For example, with t = s = π/8g we get f(t+s) = 0 but f(t)f(s) = ½. So the one-qubit environment does not generate a GKLS semigroup.
+
+The two models also differ at short times: cos 2gt ≈ 1 − 2g²t² is quadratic, while e^(−κt) ≈ 1 − κt is linear. No choice of κ makes the two curves coincide. `figures/Group-4/g4_default_vs_gkls.png` compares two **physically different models**. Routes (a) and (b), by contrast, are two **equivalent descriptions** of the same model, and they agree exactly.
+
+## Numerical accuracy and limitations
+
+- U(t) is computed by exact diagonalization, so there is no time-stepping error. Routes (a) and (b), and the analytic cos 2gt, agree to about 2×10⁻¹⁶ (`figures/Group-4/g4_default_errors.png`), far inside the required 10⁻¹⁰.
+- The GKLS curve uses Group 3's fixed-step RK4 at dt = 0.01, which matches e^(−κt) to about 10⁻¹¹.
+- `kraus_from_unitary` assumes a **pure** initial environment state. `reduced_evolution` accepts any ρ_E.
+- The dense joint space has dimension dS·dE, which is trivial here but grows exponentially if more environment qubits are added.
+
+## Contributors
+
+Group 4 members:
+
+- Naman (coordinator: integration with Groups 1–3, validation, final package)
+- Raphael Gajetan Sankey
+- Sarah Ilias
+- Susil Kumar Samal
+- Punnya Babu
+- Jasleen Walia
+
+All members worked together on this module.
+
+
 # oqs-starter: Group 5 — Driven dissipative qubit
 
 PH5212/PH6212 Open Quantum Systems, collaborative Python assignment.
