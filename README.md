@@ -2,7 +2,9 @@
 Building an Open Quantum Systems Python Repository
 # OQS Starter — Group 1: Quantum states and entanglement
 
-PH5212/PH6212 Open Quantum Systems · Group 1 (Leyana) · Module: `oqs/states.py`
+PH5212/PH6212 Open Quantum Systems 
+
+· Group 1 (Leyana) · Module: `oqs/states.py`
 
 Contributors: Leyana K P, Pragun Nepal, Adaith A, Pranav Guptta V, Niranjan C A, M venkadesan.
 
