@@ -103,3 +103,133 @@ A product state such as ρ_A ⊗ ρ_B always has a positive partial transpose, a
 - `entropy()` ignores eigenvalues ≤ 10⁻¹² so that 0 log 0 = 0 and round-off cannot produce log of a negative number.
 - `partial_trace` and `partial_transpose` use explicit loops so the index contraction is easy to read. This is fine for a few qubits but slow for large systems, where `np.einsum` would be faster.
 - For dimensions above 2×3, a positive partial transpose does not prove separability, because bound entangled states exist.
+
+
+# oqs-starter: Group 2 — Quantum channels, Kraus operators and Choi matrices
+
+PH5212/PH6212 Open Quantum Systems, collaborative Python assignment.
+This folder holds the **Group 2** contribution (`oqs/channels.py`) to the shared repository.
+Only `numpy` and `matplotlib` are used.
+
+## Installation (fresh computer)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -c "import numpy, matplotlib; print('Environment ready')"
+```
+
+## Run
+
+```powershell
+python -m unittest discover tests -v      # automated tests (tests/test_g2.py)
+python examples/example_g2.py             # checks + writes figures/group2/g2_*.png
+python examples/example_g2.py --show      # same, and open the plot windows
+```
+
+## Layout
+
+```
+oqs/channels.py        # Group 2 module
+examples/example_g2.py # demo of Tasks 1-5, produces the figures
+tests/test_g2.py       # 22 unit tests
+figures/group2/        # g2_noise_channels.png, g2_bloch_vectors.png, g2_choi_eigenvalues.png
+```
+
+## Conventions
+
+Basis (|0>, |1>) with |0> the ground state, sigma_- = |0><1|; `dtype=complex`; hbar = 1.
+A channel is a **list of Kraus operators**, each `(d_out, d_in)`. Outputs of the channel functions
+are **density matrices** (`(d_out, d_out)`); `choi_from_kraus` returns a **Choi operator**.
+
+* Choi operator (unnormalised): `J = sum_ij |i><j| (x) E(|i><j|)`, index `(i,a) -> i*d_out + a`.
+  `J >= 0` iff E is completely positive; `Tr_out J = I_in` iff E is trace preserving, so `Tr J = d_in`
+  (identity channel: `J = |Omega><Omega|`, `Tr J = 2`). Normalised convention: `J/d_in` (trace one,
+  `Tr_out(J/d_in) = I/d_in`).
+* Reconstruction: `E(rho) = Tr_in[(rho^T (x) I) J]`.
+* Bloch vector: `r = (Tr rho sx, Tr rho sy, Tr rho sz)`, `rho = (I + r.sigma)/2`.
+
+## Public API (`oqs/channels.py`)
+
+| Function | Input | Output |
+|---|---|---|
+| `apply_kraus(rho, Ks)` | `rho (d_in,d_in)`, list of `(d_out,d_in)` | `(d_out,d_out)` density matrix |
+| `check_tp(Ks, tol=1e-10)` | Kraus list | `bool` (Σ_k K_k† K_k = I) |
+| `kraus_completeness_sum(Ks)` | Kraus list | `Σ_k K_k† K_k`, `(d_in,d_in)` |
+| `bit_flip_kraus(p)`, `phase_damping_kraus(p)`, `amplitude_damping_kraus(p)` | `p` in [0,1] | lists of 2, 3, 2 `(2,2)` arrays |
+| `analytic_bit_flip / _phase_damping / _amplitude_damping(rho, p)` | `(2,2)`, `p` | closed-form `(2,2)` output (independent check) |
+| `choi_from_kraus(Ks)` | Kraus list | `J (d_in*d_out, d_in*d_out)` |
+| `apply_choi(rho, J, d)` | `rho (d,d)`, `J`, input dim `d` | `(d_out,d_out)` density matrix |
+| `choi_diagnostics(J, d_in, tol)` | Choi operator | dict: CP, TP, min eigenvalue, trace |
+| `kraus_from_choi(J, d_in)` | Choi operator | list of Kraus operators (eigendecomposition) |
+| `bloch_vector(rho)`, `density_from_bloch(r)` | `(2,2)` / `(3,)` | `(3,)` real / `(2,2)` |
+| `is_unital(Ks)` | Kraus list | `bool` (E(I/d) = I/d) |
+
+Minimal examples (for the exchange protocol):
+
+```python
+import numpy as np
+from oqs import channels as ch
+
+rho = np.array([[0, 0], [0, 1]], dtype=complex)                     # |1><1|
+ch.apply_kraus(rho, ch.amplitude_damping_kraus(0.3)).real            # diag(0.3, 0.7)
+
+Ks = ch.phase_damping_kraus(0.4)
+J = ch.choi_from_kraus(Ks)                                           # (4, 4)
+ch.apply_choi(np.array([[.5, .5], [.5, .5]], dtype=complex), J, 2)   # off-diagonals 0.5*(1-0.4)
+```
+
+For the integrated demo, Group 5/the integration script can call
+`ch.apply_kraus(rho, ch.phase_damping_kraus(p))` with `p = 1 - exp(-kappa t)`; the
+off-diagonal elements are multiplied by `1 - p = exp(-kappa t)`.
+
+## Physics summary
+
+| | Bit flip | Phase damping | Amplitude damping |
+|---|---|---|---|
+| rho_00 | (1-p)rho_00 + p rho_11 | rho_00 | rho_00 + p rho_11 |
+| rho_01 | (1-p)rho_01 + p rho_10 | (1-p) rho_01 | sqrt(1-p) rho_01 |
+| Bloch vector | (rx, (1-2p)ry, (1-2p)rz) | ((1-p)rx, (1-p)ry, rz) | (sqrt(1-p)rx, sqrt(1-p)ry, (1-p)rz + p) |
+| Unital? | yes | yes | **no** (E(I/2) = diag((1+p)/2, (1-p)/2)) |
+
+* **Bit flip** exchanges populations; the Bloch sphere contracts along y and z only, and the x axis
+  (e.g. |+>) is untouched.
+* **Phase damping** destroys coherence without energy exchange: the sphere shrinks towards the z axis.
+* **Amplitude damping** models spontaneous emission at zero temperature: the sphere shrinks and its centre
+  is shifted towards the ground state |0> (north pole, r_z = +1), so the channel is non-unital and
+  has |0><0| as its fixed point. With `p = 1 - exp(-t/T1)` the coherences decay as `exp(-t/2T1)`
+  (T2 = 2 T1).
+* Complete positivity is established through the Choi matrix: all three channels have
+  `J >= 0` (see `figures/group2/g2_choi_eigenvalues.png`; the Choi rank equals the number of linearly independent Kraus
+  operators, which is 2 for all three channels; phase damping's three operators are dependent since
+  I = |0><0| + |1><1|, so two eigenvalues are zero in every panel). The transpose map is included
+  in the tests as a map that is positive but *not* completely positive (J = SWAP has eigenvalue -1).
+* Kraus representations are not unique (e.g. phase damping equals a phase flip with probability p/2);
+  `kraus_from_choi` returns one valid set.
+
+## Numerical accuracy and limitations
+
+* All checks use an absolute tolerance of 1e-10; observed deviations are ~1e-16 (machine precision),
+  e.g. Choi reconstruction vs Kraus evolution differs by ~1e-16 for all channels, p values and input states.
+* Positivity is tested with `eigvalsh` on the Hermitian part and a tolerance of -1e-10, since eigenvalues
+  that are exactly zero come out as +-1e-17. Eigenvalues are not clipped.
+* Channels are finite-dimensional; the noise-channel helpers are qubit-only, while `apply_kraus`,
+  `choi_from_kraus`, `apply_choi`, `choi_diagnostics` and `kraus_from_choi` work for general
+  `d_in`, `d_out` (tested on random 2x2, 3x3, 2->3 and 3->2 channels).
+* `kraus_from_choi` assumes `J` is (numerically) positive semidefinite.
+
+## Contributors
+
+Group 2 members:
+
+- Debashis Saikia
+- V Keerthana
+- Athira Chandrasekharan
+- Keerthan Adiga
+- Vansh Mishra
+- Ankita Prasad
+
+All members worked together on this module and contributed equally.
+
