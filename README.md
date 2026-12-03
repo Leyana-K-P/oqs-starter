@@ -104,7 +104,7 @@ A product state such as ρ_A ⊗ ρ_B always has a positive partial transpose, a
 
 ## Contributors
 
-Group 2 members:
+Group 1 members:
 
 - Leyana K P
 - Pragun Nepal
